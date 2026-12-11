@@ -1,0 +1,51 @@
+## Manual renewal, step by step (placeholders only, safe for a public repo)
+
+Repeat roughly every 60 days, one cert at a time.
+
+**1. SSH in**
+```bash
+ssh <USER>@<SERVER_IP>
+```
+
+**2. Check expiry**
+```bash
+sudo certbot certificates
+```
+
+**3. Start the renewal** (pick the cert)
+```bash
+sudo certbot certonly --manual --preferred-challenges dns -d <APP_SUBDOMAIN_1>.<DOMAIN>
+sudo certbot certonly --manual --preferred-challenges dns -d <APP_SUBDOMAIN_2>.<DOMAIN>
+sudo certbot certonly --manual --preferred-challenges dns -d <DOMAIN> -d www.<DOMAIN>
+```
+Certbot prints a TXT name and a value. **Don't press Enter yet.** The root + www cert shows two prompts, one per name.
+
+**4. Add the TXT record in your DNS panel**
+Zone Editor → Manage → **+ Add Record**:
+- Type: `TXT`
+- Name: exactly what certbot shows (`_acme-challenge.<name>.`)
+- Value: the new value from certbot
+
+If a record with that name already exists, edit it. If the panel rejects it because a CNAME exists with the same name, delete the CNAME first. Click **Save All Records**.
+
+**5. Confirm it's live**
+Look up the `_acme-challenge` TXT name in any DNS lookup tool (Google Admin Toolbox dig, `dig TXT`, etc.). The new value must appear.
+
+**6. Press Enter** in the terminal. Wait for "Successfully received certificate."
+
+**7. Reload nginx**
+```bash
+docker exec <NGINX_CONTAINER> nginx -s reload
+```
+
+**8. Verify**
+```bash
+for d in <DOMAIN> www.<DOMAIN> <APP_SUBDOMAIN_1>.<DOMAIN> <APP_SUBDOMAIN_2>.<DOMAIN>; do
+  echo $d
+  echo | openssl s_client -connect $d:443 -servername $d 2>/dev/null | openssl x509 -noout -enddate
+done
+```
+
+**9. Clean up** the old `_acme-challenge` TXT records (optional).
+
+Each run gives new values, so never reuse old ones.
